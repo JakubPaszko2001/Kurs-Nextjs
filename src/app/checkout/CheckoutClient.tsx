@@ -129,11 +129,12 @@ const CloudIcon = ({ className = "w-5 h-5" }: { className?: string }) => (
 const formatPLN = (v: number) =>
   (v / 100).toLocaleString("pl-PL", { style: "currency", currency: "PLN" });
 
-export default function CheckoutClient({ userEmail, pricing: initialPricing }: Props & { pricing: { coursePrice: number; courseOriginal: number; coursePromoActive: boolean; coursePromoLabel: string } }) {
+export default function CheckoutClient({ userEmail, pricing: initialPricing, content = {} }: Props & { pricing: { coursePrice: number; courseOriginal: number; coursePromoActive: boolean; coursePromoLabel: string }; content?: Record<string, string> }) {
   const [coupon, setCoupon] = useState("");
   const [processing, setProcessing] = useState(false);
   const [formErr, setFormErr] = useState<string | null>(null);
   const pricing = initialPricing;
+  const c = (key: string, fallback: string) => (content[key] && content[key].trim() ? content[key] : fallback);
 
   // Walidacja kuponu po stronie serwera (jedno źródło prawdy z /api/checkout)
   type CouponState = { valid: boolean; code?: string; percent?: number; discount: number; finalPrice: number };
@@ -539,24 +540,36 @@ export default function CheckoutClient({ userEmail, pricing: initialPricing }: P
                   <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/5 p-3.5 space-y-1.5">
                     <div className="flex items-center gap-2 text-emerald-400 font-bold">
                       <ShieldCheck className="w-4 h-4 shrink-0" />
-                      <span>14 dni na sprawdzenie całego planu</span>
+                      <span>{c("warranty_title", "14 dni na sprawdzenie całego planu")}</span>
                     </div>
                     <p className="text-slate-400 leading-relaxed">
-                      Przeczytaj cały poradnik. Jeśli w ciągu 14 dni uznasz, że nie
-                      dostałeś konkretnego planu działania, napisz na{" "}
-                      <a
-                        href="mailto:cozrobic@viholding.pl"
-                        className="text-emerald-300 hover:text-emerald-200 underline underline-offset-2 font-semibold"
-                      >
-                        cozrobic@viholding.pl
-                      </a>
-                      . Zwrócimy pełną kwotę zapłaconą za dostęp online do poradnika i zamkniemy dostęp, zgodnie z zasadami gwarancji.
+                      {(() => {
+                        const email = c("warranty_email", "cozrobic@viholding.pl");
+                        const raw = c(
+                          "warranty_text",
+                          "Przeczytaj cały poradnik. Jeśli w ciągu 14 dni uznasz, że nie dostałeś konkretnego planu działania, napisz na {email}. Zwrócimy pełną kwotę zapłaconą za dostęp online do poradnika i zamkniemy dostęp, zgodnie z zasadami gwarancji."
+                        );
+                        const parts = raw.split("{email}");
+                        return parts.map((part, i) => (
+                          <span key={i}>
+                            {part}
+                            {i < parts.length - 1 && (
+                              <a
+                                href={`mailto:${email}`}
+                                className="text-emerald-300 hover:text-emerald-200 underline underline-offset-2 font-semibold"
+                              >
+                                {email}
+                              </a>
+                            )}
+                          </span>
+                        ));
+                      })()}
                     </p>
                     <a
                       href="/regulamin"
                       className="inline-block text-[11px] text-emerald-300/80 hover:text-emerald-200 underline underline-offset-2"
                     >
-                      Zasady gwarancji (regulamin §8a)
+                      {c("warranty_link_text", "Zasady gwarancji (regulamin §8a)")}
                     </a>
                   </div>
 

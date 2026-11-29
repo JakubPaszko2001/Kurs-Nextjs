@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { jwtVerify } from "jose";
 import CheckoutClient from "./CheckoutClient";
 import { getPricing } from "../lib/pricing";
+import { getSiteContent } from "../lib/siteContent";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,7 @@ async function getUserEmail(): Promise<string> {
 
 export default async function Page() {
   const userEmail = await getUserEmail(); // "" gdy niezalogowany
-  const pricing = await getPricing(); // cena ZAWSZE z bazy (panel admina)
-  return <CheckoutClient userEmail={userEmail} pricing={pricing} />;
+  const pricing = await getPricing();
+  const content = await getSiteContent(); // teksty edytowalne w panelu (m.in. gwarancja)
+  return <CheckoutClient userEmail={userEmail} pricing={pricing} content={content} />;
 }

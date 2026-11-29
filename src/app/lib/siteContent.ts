@@ -654,6 +654,38 @@ export const CONTENT_FIELDS: ContentField[] = [
     defaultValue:
       "Materiał ma charakter edukacyjny i nie zastępuje indywidualnej pomocy medycznej, psychologicznej ani seksuologicznej.",
   },
+  // ============================================================
+  //  GWARANCJA (box na checkoutcie + link do regulaminu §8a)
+  // ============================================================
+  {
+    key: "warranty_title",
+    label: "Gwarancja – nagłówek",
+    group: "Gwarancja",
+    type: "text",
+    defaultValue: "14 dni na sprawdzenie całego planu",
+  },
+  {
+    key: "warranty_text",
+    label: "Gwarancja – treść",
+    group: "Gwarancja",
+    type: "textarea",
+    defaultValue:
+      "Przeczytaj cały poradnik. Jeśli w ciągu 14 dni uznasz, że nie dostałeś konkretnego planu działania, napisz na {email}. Zwrócimy pełną kwotę zapłaconą za dostęp online do poradnika i zamkniemy dostęp, zgodnie z zasadami gwarancji.",
+  },
+  {
+    key: "warranty_email",
+    label: "Gwarancja – e-mail kontaktowy",
+    group: "Gwarancja",
+    type: "text",
+    defaultValue: "cozrobic@viholding.pl",
+  },
+  {
+    key: "warranty_link_text",
+    label: "Gwarancja – tekst linku",
+    group: "Gwarancja",
+    type: "text",
+    defaultValue: "Zasady gwarancji (regulamin §8a)",
+  },
 ];
 
 /** Mapa: klucz -> wartość domyślna */
