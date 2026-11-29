@@ -104,7 +104,7 @@ const Hero = ({ content = {} }: { content?: HeroContent }) => {
                   <span className="text-xs font-bold uppercase tracking-widest text-rose-400 bg-rose-500/10 px-3 py-1 rounded-full border border-rose-500/20">
                     {c('hero_card_badge')}
                   </span>
-                  <h3 className="text-2xl font-black text-white">{c('hero_card_title')}</h3>
+                  <h3 className="text-2xl font-black text-white mt-4">{c('hero_card_title')}</h3>
                 </div>
 
                 <div className="w-full space-y-3 text-left">

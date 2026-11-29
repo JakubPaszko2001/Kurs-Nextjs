@@ -266,9 +266,9 @@ export default async function Userpage() {
                   <h2 className="text-xl sm:text-2xl font-black text-white">
                     Plan odzyskania bliskości
                   </h2>
-                  <p className="text-slate-400 text-sm mt-1 max-w-2xl">
-                    Gratulacje! Twój dostęp jest aktywny. Wybierz interesujący Cię rozdział z listy poniżej i rozpocznij lekturę.
-                  </p>
+                                    <p className="text-slate-400 text-sm mt-1 max-w-2xl">
+                                      Gratulacje! Twój dostęp jest aktywny. Wybierz interesujący Cię rozdział z listy poniżej i rozpocznij lekturę.
+                                    </p>
                 </div>
               </div>
 
