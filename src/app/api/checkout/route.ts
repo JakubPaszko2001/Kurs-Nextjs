@@ -1,6 +1,6 @@
 // src/app/api/checkout/route.ts
 // Endpoint płatności dla produktu cyfrowego:
-//   „Plan odzyskania bliskości – pełen dostęp online” – 1 licencja (149 zł)
+//   „Plan odzyskania bliskości – pełen dostęp online” – 1 licencja
 //
 // Wymagane zgody (walidowane też tutaj, nie tylko w UI):
 //   1) akceptacja Regulaminu i Polityki prywatności,
