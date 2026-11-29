@@ -69,6 +69,9 @@ export default function PolitykaPrywatnosciPage() {
               <li><strong>Stripe</strong> (Stripe Payments Europe, Ltd.) – obsługa płatności online,</li>
               <li><strong>Supabase</strong> – przechowywanie danych w bazie danych (konta, zamówienia, zgody, harmonogram wysyłek),</li>
               <li><strong>Vercel</strong> – hosting i udostępnianie aplikacji oraz strony internetowej,</li>
+              <li><strong>Microsoft Clarity</strong> (Microsoft Corporation) – analityka zachowania użytkowników: mapy cieplne i nagrania sesji (z maskowaniem danych wrażliwych) w celu poprawy działania Serwisu,</li>
+              <li><strong>Google Analytics</strong> (Google Ireland Limited) – analityka ruchu i zdarzeń w Serwisie (statystyki odwiedzin) w celu poprawy działania Serwisu,</li>
+              <li><strong>Google Tag Manager</strong> (Google Ireland Limited) – narzędzie do zarządzania tagami analitycznymi i marketingowymi (samo w sobie nie zbiera danych o użytkownikach, a jedynie uruchamia skonfigurowane w nim narzędzia),</li>
               <li><strong>Resend</strong> – wysyłka wiadomości e-mail (materiały, potwierdzenia, zaproszenia, rezygnacja z wysyłki),</li>
               <li><strong>InPost</strong> – realizacja dostawy książki (paczkomat),</li>
               <li>biuro rachunkowe – w zakresie wymaganym przepisami podatkowymi.</li>
@@ -133,6 +136,24 @@ export default function PolitykaPrywatnosciPage() {
             </p>
             <p className="mt-2">
               3. Możesz samodzielnie zarządzać plikami cookies w ustawieniach swojej przeglądarki.
+            </p>
+            <p className="mt-2">
+              4. Serwis korzysta z narzędzi analitycznych <strong>Microsoft Clarity</strong> oraz{" "}
+              <strong>Google Analytics</strong>, które za pomocą plików cookies i technologii
+              podobnych zbierają zanonimizowane dane o sposobie korzystania ze strony (mapy cieplne,
+              nagrania sesji, kliknięcia, przewijanie, statystyki odwiedzin). Dane te służą wyłącznie
+              do poprawy użyteczności i działania Serwisu.
+              Google Analytics jest uruchamiane za pośrednictwem{" "}
+              <strong>Google Tag Manager</strong>. Clarity jest narzędziem firmy Microsoft
+              Corporation, a Google Analytics i Google Tag Manager – firmy Google Ireland Limited;
+              przetwarzają dane zgodnie z własnymi politykami prywatności. Dane wrażliwe (np.
+              wpisywane w formularzach) są maskowane.
+            </p>
+            <p className="mt-2">
+              5. Możesz zrezygnować z analityki Clarity oraz Google Analytics, wyłączając pliki
+              cookies w przeglądarce, korzystając z mechanizmów opt-out udostępnianych przez
+              Microsoft, a w przypadku Google Analytics – z dodatku do przeglądarki blokującego
+              Google Analytics.
             </p>
           </section>
 
