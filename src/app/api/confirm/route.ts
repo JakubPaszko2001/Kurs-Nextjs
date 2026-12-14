@@ -1,11 +1,13 @@
 // src/app/api/confirm/route.ts
 // Weryfikacja płatności po powrocie z Stripe Checkout.
-// Działa jako fallback/uzupełnienie webhooka: sprawdza sesję bezpośrednio
-// w Stripe API i nadaje dostęp (status = "paid") dla kursu.
+//
+// Ta trasa jest tylko do odczytu: NIE nadaje dostępu i nie ustawia
+// statusu "paid". Sprawdza jedynie przez API Stripe, że sesja jest opłacona,
+// i zwraca status zamówienia, który zapisał zweryfikowany webhook Stripe.
 import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
 import { supabaseAdmin } from "../../lib/supabaseAdmin";
-import { getPricing } from "../../lib/pricing";
+import { getCourseOrderStatus } from "../../lib/courseOrders";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -36,7 +38,12 @@ export async function GET(req: NextRequest) {
 
     if (session.payment_status !== "paid") {
       return NextResponse.json(
-        { ok: false, paid: false, status: session.payment_status },
+        {
+          ok: false,
+          paid: false,
+          pending: false,
+          status: session.payment_status,
+        },
         { status: 200 }
       );
     }
@@ -51,99 +58,57 @@ export async function GET(req: NextRequest) {
 
     if (!email) {
       return NextResponse.json(
-        { ok: false, error: "Brak e-maila na sesji" },
+        { ok: false, paid: false, error: "Brak e-maila na sesji" },
         { status: 200 }
       );
     }
 
-    // Kwoty i kupon – te same dane, które zapisuje webhook. Dzięki temu
-    // historia zakupu jest kompletna nawet gdy webhook nie dotarł.
-    const updateFields: Record<string, unknown> = { status: "paid" };
+    const orderId =
+      typeof session.metadata?.order_id === "string"
+        ? session.metadata.order_id
+        : session.client_reference_id;
 
-    const paidAmount =
-      typeof session.amount_total === "number" && session.amount_total > 0
-        ? session.amount_total
-        : null;
-    if (paidAmount !== null) updateFields.price = paidAmount;
+    // Status pochodzi z wiersza zapisanego przez webhook.
+    const orderStatus = await getCourseOrderStatus({
+      sessionId: session.id,
+      orderId,
+    });
 
-    const metaOriginal = Number(session.metadata?.catalog_original);
-    const metaList = Number(session.metadata?.price_before_coupon);
-
-    if (Number.isFinite(metaOriginal) && metaOriginal > 0) {
-      updateFields.price_original = metaOriginal;
-    } else if (paidAmount !== null) {
-      // Starsze sesje bez metadata – fallback na aktualną cenę katalogową.
-      try {
-        const pricing = await getPricing();
-        if (pricing.courseOriginal > 0) {
-          updateFields.price_original = pricing.courseOriginal;
-        }
-      } catch (e) {
-        console.warn("[confirm] pricing fallback failed:", e);
-      }
+    // Zgodność wstecz: starsze płatności nie mają wiersza course_orders,
+    // ale webhook mógł już oznaczyć konto jako paid.
+    let userStatus: string | null = null;
+    try {
+      const { data } = await supabaseAdmin
+        .from("users")
+        .select("status")
+        .eq("email", email)
+        .maybeSingle();
+      userStatus = data?.status ?? null;
+    } catch (e) {
+      console.warn("[confirm] users read failed:", e);
     }
 
-    if (Number.isFinite(metaList) && metaList > 0) {
-      updateFields.price_list = metaList;
-    } else if (paidAmount !== null) {
-      updateFields.price_list = paidAmount;
+    const paid =
+      orderStatus.status === "paid" ||
+      (!orderStatus.status && userStatus === "paid");
+
+    if (!paid) {
+      // Płatność potwierdzona w Stripe, ale webhook jeszcze nie zapisał
+      // zamówienia – strona sukcesu ponowi zapytanie.
+      return NextResponse.json(
+        {
+          ok: false,
+          paid: false,
+          pending: true,
+          status: session.payment_status,
+          email,
+          orderStatus: orderStatus.status,
+        },
+        { status: 200 }
+      );
     }
 
-    const usedCoupon = (session.metadata?.coupon_code as string) || "";
-    if (usedCoupon) updateFields.coupon_code = usedCoupon;
-
-    const { error } = await supabaseAdmin
-      .from("users")
-      .update(updateFields)
-      .eq("email", email);
-
-    if (error) {
-      console.error("[confirm] supabase update error:", error);
-      return NextResponse.json({ error: error.message }, { status: 500 });
-    }
-
-    console.log("[confirm] status=paid price=", paidAmount, "for", email);
-
-    // Potwierdzenie zapisanych zgód (data + treść) — do wyświetlenia na /success.
-    // Najpierw wiersz zapisany przy tworzeniu sesji, w razie braku — upsert z metadata.
-    let consent: ConsentInfo | null = null;
-
-
-
-
-
-
-
-
-
-
-
-
-    const acceptedAt =
-      (session.metadata?.consents_accepted_at as string) || new Date().toISOString();
-
-    if (session.metadata?.consent_terms === "1") {
-      await supabaseAdmin
-        .from("order_consents")
-        .upsert(
-          {
-            stripe_session_id: session.id,
-            user_email: email,
-            product: "online",
-            terms_accepted: true,
-            terms_version:
-              (session.metadata?.consent_terms_version as string) || null,
-            terms_accepted_at: acceptedAt,
-            immediate_access_accepted: session.metadata?.consent_immediate === "1",
-            immediate_access_version:
-              (session.metadata?.consent_immediate_version as string) || null,
-            immediate_access_at:
-              session.metadata?.consent_immediate === "1" ? acceptedAt : null,
-          },
-          { onConflict: "stripe_session_id", ignoreDuplicates: true }
-        );
-    }
-
+    // Potwierdzenie zapisanych zgód (tylko odczyt).
     const { data: consentRow } = await supabaseAdmin
       .from("order_consents")
       .select(
@@ -152,9 +117,13 @@ export async function GET(req: NextRequest) {
       .eq("stripe_session_id", session.id)
       .maybeSingle();
 
-    if (consentRow) consent = consentRow as ConsentInfo;
-
-    return NextResponse.json({ ok: true, paid: true, email, consent });
+    return NextResponse.json({
+      ok: true,
+      paid: true,
+      pending: false,
+      email,
+      consent: (consentRow as ConsentInfo | null) ?? null,
+    });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Stripe error";
     console.error("[confirm] error:", message);

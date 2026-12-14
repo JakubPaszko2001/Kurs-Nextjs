@@ -138,7 +138,19 @@ export default function PolitykaPrywatnosciPage() {
               3. Możesz samodzielnie zarządzać plikami cookies w ustawieniach swojej przeglądarki.
             </p>
             <p className="mt-2">
-              4. Serwis korzysta z narzędzi analitycznych <strong>Microsoft Clarity</strong> oraz{" "}
+              4. Po wyrażeniu zgody marketingowej w banerze cookies zapisujemy plik
+              <strong> cookie_consent</strong> (Twój wybór) oraz pliki{" "}
+              <strong>attr_first</strong>, <strong>attr_last</strong> i{" "}
+              <strong>attr_origin</strong> (do 30 dni), zawierające parametry wejścia
+              (utm_source, utm_medium, utm_campaign, utm_content, utm_term), identyfikatory
+              kliknięć (gclid, gbraid, wbraid, fbclid), adres wejścia i adres strony
+              odsyłającej. Dane te służą wyłącznie do ustalenia źródła sprzedaży i są
+              powiązane z zamówieniem w chwili zakupu. Zgodę możesz wycofać, usuwając
+              pliki cookies w przeglądarce.
+            </p>
+            <p className="mt-2">
+              5. Po wyrażeniu zgody serwis korzysta z narzędzi analitycznych{" "}
+              <strong>Microsoft Clarity</strong> oraz{" "}
               <strong>Google Analytics</strong>, które za pomocą plików cookies i technologii
               podobnych zbierają zanonimizowane dane o sposobie korzystania ze strony (mapy cieplne,
               nagrania sesji, kliknięcia, przewijanie, statystyki odwiedzin). Dane te służą wyłącznie
@@ -150,7 +162,7 @@ export default function PolitykaPrywatnosciPage() {
               wpisywane w formularzach) są maskowane.
             </p>
             <p className="mt-2">
-              5. Możesz zrezygnować z analityki Clarity oraz Google Analytics, wyłączając pliki
+              6. Możesz zrezygnować z analityki Clarity oraz Google Analytics, wyłączając pliki
               cookies w przeglądarce, korzystając z mechanizmów opt-out udostępnianych przez
               Microsoft, a w przypadku Google Analytics – z dodatku do przeglądarki blokującego
               Google Analytics.

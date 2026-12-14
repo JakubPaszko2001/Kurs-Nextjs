@@ -99,25 +99,59 @@ export default function SuccessPage() {
       return;
     }
 
-    fetch(`/api/confirm?session_id=${encodeURIComponent(sessionId)}`)
-      .then((res) => res.json())
-      .then((data) => {
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let attempts = 0;
+    const maxAttempts = 15;
+
+    // Status "paid" zapisuje wyłącznie zweryfikowany webhook Stripe.
+    // Strona sukcesu tylko odpytuje o status (z krótkim oczekiwaniem).
+    const check = async () => {
+      attempts += 1;
+      try {
+        const res = await fetch(
+          `/api/confirm?session_id=${encodeURIComponent(sessionId)}`,
+          { cache: "no-store" }
+        );
+        const data = await res.json().catch(() => ({}));
+        if (cancelled) return;
+
         if (data?.paid) {
           setState("ok");
           setMessage("Dostęp został aktywowany.");
           if (data?.consent) setConsent(data.consent);
-        } else {
-          setState("error");
-          setMessage(
-            data?.error ??
-              "Płatność nie została jeszcze potwierdzona. Jeśli zapłaciłeś, odśwież stronę za chwilę."
-          );
+          return;
         }
-      })
-      .catch(() => {
+
+        if (data?.pending && attempts < maxAttempts) {
+          setMessage("Oczekujemy na potwierdzenie płatności od Stripe...");
+          timer = setTimeout(check, 2000);
+          return;
+        }
+
         setState("error");
-        setMessage("Nie udało się zweryfikować płatności. Spróbuj odświeżyć stronę.");
-      });
+        setMessage(
+          data?.error ??
+            "Płatność nie została jeszcze potwierdzona. Jeśli zapłaciłeś, odśwież stronę za chwilę."
+        );
+      } catch {
+        if (cancelled) return;
+        if (attempts < maxAttempts) {
+          timer = setTimeout(check, 2000);
+          return;
+        }
+        setState("error");
+        setMessage(
+          "Nie udało się zweryfikować płatności. Spróbuj odświeżyć stronę."
+        );
+      }
+    };
+
+    check();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
   }, []);
 
   return (

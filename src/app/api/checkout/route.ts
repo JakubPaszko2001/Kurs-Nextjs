@@ -20,6 +20,20 @@ import {
 } from "../../lib/consents";
 import { getPricing } from "../../lib/pricing";
 import { applyCoupon, incrementCouponUse } from "../../lib/coupons";
+import {
+  ATTRIBUTION_FIRST_COOKIE,
+  ATTRIBUTION_LAST_COOKIE,
+  ATTRIBUTION_ORIGIN_COOKIE,
+  CONSENT_COOKIE,
+  buildStripeAttributionMetadata,
+  classifyAttribution,
+  parseSnapshotCookie,
+  type AttributionSnapshot,
+} from "../../lib/attribution";
+import {
+  createPendingCourseOrder,
+  updateCourseOrderSession,
+} from "../../lib/courseOrders";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -121,9 +135,82 @@ export async function POST(req: NextRequest) {
     const couponResult = await applyCoupon(PRICE, body.coupon);
     const unitAmount = couponResult.finalPrice;
 
+    // --- Atrybucja źródła (wyłącznie po zgodzie marketingowej) ---
+    const cookieStore = await cookies();
+    const consentMarketing =
+      cookieStore.get(CONSENT_COOKIE)?.value === "accepted";
+    const firstTouch: AttributionSnapshot | null = consentMarketing
+      ? parseSnapshotCookie(cookieStore.get(ATTRIBUTION_FIRST_COOKIE)?.value)
+      : null;
+    const lastTouch: AttributionSnapshot | null = consentMarketing
+      ? parseSnapshotCookie(cookieStore.get(ATTRIBUTION_LAST_COOKIE)?.value)
+      : null;
+    const originTouch: AttributionSnapshot | null = consentMarketing
+      ? parseSnapshotCookie(cookieStore.get(ATTRIBUTION_ORIGIN_COOKIE)?.value)
+      : null;
+    const classification = classifyAttribution({
+      first: firstTouch,
+      last: lastTouch,
+      origin: originTouch,
+      consent: consentMarketing,
+    });
+
+    // Powiązanie z kontem (best-effort). Zamówienie i tak jest zapisane
+    // niezależnie, po e-mailu i atrybucji.
+    let userId: number | null = null;
+    try {
+      const { data: userRow } = await supabaseAdmin
+        .from("users")
+        .select("id")
+        .eq("email", email)
+        .maybeSingle();
+      userId = userRow?.id != null ? Number(userRow.id) : null;
+    } catch (e) {
+      console.warn("[checkout] user lookup failed:", e);
+    }
+
+    // Zamówienie pending powstaje PRZED sesją Stripe – jego id trafia do
+    // client_reference_id i metadata (sesji oraz PaymentIntent).
+    const orderId = await createPendingCourseOrder({
+      email,
+      userId,
+      priceOriginal: ORIGINAL,
+      priceBeforeCoupon: PRICE,
+      couponCode: couponResult.coupon ? couponResult.coupon.code : null,
+      couponDiscount: couponResult.discount,
+      first: firstTouch,
+      last: lastTouch,
+      sourceClass: classification.key,
+      marketingConsent: consentMarketing,
+    });
+
     const productName =
       process.env.STRIPE_COURSE_NAME ||
       "Plan odzyskania bliskości – pełen dostęp online";
+
+    const metadata: Record<string, string> = {
+      kind: "course",
+      version: "online",
+      user_email: email,
+      qty: "1",
+      licenses: "1",
+      catalog_original: String(ORIGINAL),
+      price_before_coupon: String(PRICE),
+      coupon_code: couponResult.coupon ? couponResult.coupon.code : "",
+      coupon_discount: String(couponResult.discount),
+      amount_total: String(unitAmount),
+      consent_terms: "1",
+      consent_terms_version: TERMS_VERSION,
+      consent_immediate: "1",
+      consent_immediate_version: IMMEDIATE_ACCESS_VERSION,
+      consents_accepted_at: acceptedAt,
+      ...buildStripeAttributionMetadata({
+        orderId,
+        sourceClass: classification.key,
+        last: lastTouch,
+        first: firstTouch,
+      }),
+    };
 
     // Zawsze jedna licencja (prywatny dostęp). Ilość z żądania jest ignorowana.
     const session = await stripe.checkout.sessions.create({
@@ -131,6 +218,7 @@ export async function POST(req: NextRequest) {
       locale: "pl",
       success_url: `${url}/success?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${url}/checkout?canceled=1`,
+      client_reference_id: orderId,
       line_items: [
         {
           price_data: {
@@ -143,26 +231,15 @@ export async function POST(req: NextRequest) {
       ],
       customer_email: email,
       allow_promotion_codes: false,
+      // Te same krótkie metadane trafiają na PaymentIntent – widoczne
+      // również w dokumencie płatności w panelu Stripe.
+      payment_intent_data: { metadata },
       // Metadata mają limit długości — zapisujemy tu skróty + wersje,
       // a pełną treść zapisujemy w tabeli order_consents (poniżej).
-      metadata: {
-        kind: "course",
-        version: "online",
-        user_email: email,
-        qty: "1",
-        licenses: "1",
-        catalog_original: String(ORIGINAL),
-        price_before_coupon: String(PRICE),
-        coupon_code: couponResult.coupon ? couponResult.coupon.code : "",
-        coupon_discount: String(couponResult.discount),
-        amount_total: String(unitAmount),
-        consent_terms: "1",
-        consent_terms_version: TERMS_VERSION,
-        consent_immediate: "1",
-        consent_immediate_version: IMMEDIATE_ACCESS_VERSION,
-        consents_accepted_at: acceptedAt,
-      },
+      metadata,
     });
+
+    await updateCourseOrderSession(orderId, session.id);
 
     // Zapis zgód (data + pełna treść). Błąd zapisu nie blokuje płatności,
     // ale logujemy go głośno, bo to materiał dowodowy.

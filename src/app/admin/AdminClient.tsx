@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 
-type Tab = "book" | "users" | "content" | "pricing" | "coupons";
+type Tab = "book" | "users" | "orders" | "content" | "pricing" | "coupons";
 
 type ContentField = {
   key: string;
@@ -14,6 +14,7 @@ type ContentField = {
 };
 
 type BookOrder = Record<string, any>;
+type CourseOrder = Record<string, any>;
 type User = { id: any; email: string; status: string; price?: number | null; price_original?: number | null; price_list?: number | null; coupon_code?: string | null; created_at?: string };
 type ContentVersion = {
   id: number;
@@ -32,6 +33,7 @@ export default function AdminClient() {
   const [stats, setStats] = useState<any>(null);
   const [bookOrders, setBookOrders] = useState<BookOrder[]>([]);
   const [users, setUsers] = useState<User[]>([]);
+  const [courseOrders, setCourseOrders] = useState<CourseOrder[]>([]);
   const [edit, setEdit] = useState<{ id: any; patch: Record<string, any> } | null>(
     null
   );
@@ -117,9 +119,14 @@ export default function AdminClient() {
       setStats(d.stats);
       setBookOrders(d.bookOrders || []);
       setUsers(d.users || []);
-      if (d?.errors?.book || d?.errors?.users) {
+      setCourseOrders(d.courseOrders || []);
+      if (d?.errors?.book || d?.errors?.users || d?.errors?.course) {
         setErr(
-          [d.errors.book && "book_orders: " + d.errors.book, d.errors.users && "users: " + d.errors.users]
+          [
+            d.errors.book && "book_orders: " + d.errors.book,
+            d.errors.users && "users: " + d.errors.users,
+            d.errors.course && "course_orders: " + d.errors.course,
+          ]
             .filter(Boolean)
             .join(" • ")
         );
@@ -451,6 +458,17 @@ export default function AdminClient() {
     }
   };
   const fmtDate = (s: any) => (s ? new Date(s).toLocaleString("pl-PL") : "—");
+  const sourceLabel = (key: any) => {
+    const labels: Record<string, string> = {
+      facebook_paid: "Facebook płatny",
+      google_paid: "Google płatny",
+      organic: "Organiczne (UTM)",
+      other: "Inne",
+      direct: "Bezpośrednie",
+      unknown: "Nieustalone",
+    };
+    return labels[String(key)] ?? "Nieustalone";
+  };
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 font-sans">
@@ -519,6 +537,14 @@ export default function AdminClient() {
             Konta kursu
           </button>
           <button
+            onClick={() => setTab("orders")}
+            className={`px-4 py-2 rounded-xl text-sm font-bold ${
+              tab === "orders" ? "bg-rose-500 text-white" : "bg-slate-900 text-slate-300 border border-slate-800"
+            }`}
+          >
+            Zakupy kursu
+          </button>
+          <button
             onClick={() => setTab("content")}
             className={`px-4 py-2 rounded-xl text-sm font-bold ${
               tab === "content" ? "bg-rose-500 text-white" : "bg-slate-900 text-slate-300 border border-slate-800"
@@ -546,6 +572,125 @@ export default function AdminClient() {
 
         {loading ? (
           <div className="text-slate-400 text-sm py-10 text-center">Ładowanie…</div>
+        ) : tab === "orders" ? (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-slate-400">
+                Zamówienia kursu z zapisanym pierwszym i ostatnim źródłem przed zakupem.
+              </p>
+              <a
+                href="/api/admin/course-orders/export"
+                className="px-4 py-2 rounded-xl bg-slate-800 text-slate-200 text-xs font-bold hover:bg-slate-700"
+              >
+                Eksport CSV
+              </a>
+            </div>
+            <div className="overflow-x-auto rounded-2xl border border-slate-800">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-900 text-slate-400 uppercase text-[10px] tracking-wider">
+                  <tr>
+                    <th className="px-3 py-2">Data</th>
+                    <th className="px-3 py-2">E-mail</th>
+                    <th className="px-3 py-2">Status</th>
+                    <th className="px-3 py-2">Źródło</th>
+                    <th className="px-3 py-2">Medium</th>
+                    <th className="px-3 py-2">Kampania</th>
+                    <th className="px-3 py-2">Wariant</th>
+                    <th className="px-3 py-2">Zapłacono</th>
+                    <th className="px-3 py-2">Data płatności</th>
+                    <th className="px-3 py-2">Stripe ID</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {courseOrders.length === 0 && (
+                    <tr>
+                      <td colSpan={10} className="px-3 py-8 text-center text-slate-500">
+                        Brak zamówień kursu.
+                      </td>
+                    </tr>
+                  )}
+                  {courseOrders.map((o) => {
+                    const utmSource = o.last_utm_source || o.first_utm_source || "";
+                    const utmMedium = o.last_utm_medium || o.first_utm_medium || "";
+                    const utmCampaign = o.last_utm_campaign || o.first_utm_campaign || "";
+                    const utmContent = o.last_utm_content || o.first_utm_content || "";
+                    const clickId = o.last_fbclid || o.last_gclid || o.last_gbraid || o.last_wbraid || "";
+                    const firstDifferent =
+                      o.first_utm_source &&
+                      (o.first_utm_source !== o.last_utm_source ||
+                        o.first_utm_medium !== o.last_utm_medium ||
+                        o.first_utm_campaign !== o.last_utm_campaign);
+                    return (
+                      <tr key={o.id} className="border-t border-slate-800/70 align-top">
+                        <td className="px-3 py-2 text-slate-400 whitespace-nowrap">
+                          {fmtDate(o.created_at)}
+                        </td>
+                        <td className="px-3 py-2">{o.email}</td>
+                        <td className="px-3 py-2">
+                          <span
+                            className={`px-2 py-0.5 rounded-lg font-bold ${
+                              o.status === "paid"
+                                ? "bg-emerald-500/15 text-emerald-300"
+                                : o.status === "pending"
+                                ? "bg-amber-500/15 text-amber-300"
+                                : "bg-slate-700/40 text-slate-300"
+                            }`}
+                          >
+                            {o.status || "—"}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2">
+                          <div className="font-semibold text-white">
+                            {sourceLabel(o.source_class)}
+                          </div>
+                          {utmSource && (
+                            <div className="text-[11px] text-slate-500">{utmSource}</div>
+                          )}
+                          {clickId && (
+                            <div
+                              className="text-[10px] text-slate-600 truncate max-w-[160px]"
+                              title={clickId}
+                            >
+                              klik: {clickId}
+                            </div>
+                          )}
+                          {firstDifferent && (
+                            <div className="text-[10px] text-slate-600">
+                              pierwsze: {o.first_utm_source || "—"} /{" "}
+                              {o.first_utm_medium || "—"} /{" "}
+                              {o.first_utm_campaign || "—"}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-3 py-2 text-slate-300">{utmMedium || "—"}</td>
+                        <td className="px-3 py-2 text-slate-300">{utmCampaign || "—"}</td>
+                        <td className="px-3 py-2 text-slate-300">{utmContent || "—"}</td>
+                        <td className="px-3 py-2 text-slate-200 font-bold whitespace-nowrap">
+                          {fmtMoney(o.amount_total, o.currency)}
+                        </td>
+                        <td className="px-3 py-2 text-slate-400 whitespace-nowrap">
+                          {fmtDate(o.paid_at)}
+                        </td>
+                        <td className="px-3 py-2 text-[10px] text-slate-500">
+                          <div className="break-all max-w-[220px]">
+                            {o.stripe_session_id || "—"}
+                          </div>
+                          {o.stripe_payment_intent && (
+                            <div className="break-all max-w-[220px]">
+                              {o.stripe_payment_intent}
+                            </div>
+                          )}
+                          {o.coupon_code && (
+                            <div className="text-rose-400">kupon: {o.coupon_code}</div>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
         ) : tab === "content" ? (
           <div className="space-y-6">
             {contentLoading ? (

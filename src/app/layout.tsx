@@ -1,11 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { Suspense } from "react";
 import "./globals.css";
-import Clarity from "./components/Clarity";
-import {
-  GoogleTagManagerScript,
-  GoogleTagManagerNoScript,
-} from "./components/GoogleTagManager";
+import ConsentBanner from "./components/ConsentBanner";
+import ConsentAnalytics from "./components/ConsentAnalytics";
+import AttributionTracker from "./components/AttributionTracker";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -120,14 +119,16 @@ export default function RootLayout({
   return (
     <html lang="pl">
       <head>
-        <GoogleTagManagerScript />
       </head>
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
-        <GoogleTagManagerNoScript />
         {children}
-        <Clarity />
+        <ConsentAnalytics />
+        <ConsentBanner />
+        <Suspense fallback={null}>
+          <AttributionTracker />
+        </Suspense>
       </body>
     </html>
   );

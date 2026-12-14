@@ -2,7 +2,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
 import { createClient } from "@supabase/supabase-js";
-import { getPricing } from "../../../lib/pricing";
+import { fulfillCourseOrder } from "../../../lib/courseOrders";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -48,7 +48,10 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    if (event.type === "checkout.session.completed") {
+    if (
+      event.type === "checkout.session.completed" ||
+      event.type === "checkout.session.async_payment_succeeded"
+    ) {
       const session = event.data.object as Stripe.Checkout.Session;
 
             // Zamówienie książki (dane zapisane wcześniej przez /api/book/order)
@@ -153,103 +156,93 @@ export async function POST(req: NextRequest) {
           }
         }
       } else {
-        // Kurs: oznacz użytkownika jako paid (jak miałeś wcześniej)
-        const userEmail = (
-          (session.metadata && (session.metadata["user_email"] as string)) ||
-          session.customer_details?.email ||
-          ""
-        )
-          .trim()
-          .toLowerCase();
+        // Kurs: potwierdzenie wyłącznie na podstawie zweryfikowanego,
+        // opłaconego zdarzenia Stripe (payment_status === "paid").
+        if (session.payment_status !== "paid") {
+          console.log(
+            "[webhook] course session not paid yet:",
+            session.id,
+            session.payment_status
+          );
+        } else {
+          let fullCourse = session;
+          try {
+            fullCourse = await stripe.checkout.sessions.retrieve(session.id, {
+              expand: ["payment_intent"],
+            });
+          } catch (e) {
+            console.warn("[webhook] course session retrieve failed:", e);
+          }
 
-                if (userEmail) {
-                  // Kwota faktycznie zapłacona: najpierw z pełnej sesji Stripe,
-                  // fallback na metadata (amount_total zapisane przy tworzeniu sesji).
-                  let paidAmount: number | null = null;
-                  try {
-                    const fullCourse = await stripe.checkout.sessions.retrieve(session.id, {
-                      expand: ["line_items"],
-                    });
-                    paidAmount =
-                      typeof fullCourse.amount_total === "number"
-                        ? fullCourse.amount_total
-                        : null;
-                  } catch (e) {
-                    console.warn("[webhook] course session retrieve failed:", e);
-                  }
-                  if ( paidAmount === null ) {
-                    const fromMeta = Number(session.metadata?.amount_total);
-                    if (Number.isFinite(fromMeta) && fromMeta > 0) paidAmount = fromMeta;
-                  }
-
-                  const updateFields: Record<string, unknown> = { status: "paid" };
-                  if (paidAmount !== null) updateFields.price = paidAmount;
-
-                  // Cena katalogowa (przekreślona) i cena listy (przed kuponem)
-                  // z metadata zapisanych przy tworzeniu sesji.
-                  const metaOriginal = Number(session.metadata?.catalog_original);
-                  const metaList = Number(session.metadata?.price_before_coupon);
-                  if (Number.isFinite(metaOriginal) && metaOriginal > 0) {
-                    updateFields.price_original = metaOriginal;
-                  } else if (paidAmount !== null) {
-                    try {
-                      const pricing = await getPricing();
-                      if (pricing.courseOriginal > 0) {
-                        updateFields.price_original = pricing.courseOriginal;
-                      }
-                    } catch (e) {
-                      console.warn("[webhook] pricing fallback failed:", e);
-                    }
-                  }
-                  if (Number.isFinite(metaList) && metaList > 0) {
-                    updateFields.price_list = metaList;
-                  } else if (paidAmount !== null) {
-                    updateFields.price_list = paidAmount;
-                  }
-                  const usedCoupon = (session.metadata?.coupon_code as string) || "";
-                  if (usedCoupon) updateFields.coupon_code = usedCoupon;
-
-                  const { error } = await supabaseAdmin
-                    .from("users")
-                    .update(updateFields)
-                    .eq("email", userEmail);
-
-                  if (error) console.error("[webhook] users update error:", error);
-                  else console.log("[webhook] status=paid price=", paidAmount, "for", userEmail);
-                } else {
-                  console.warn("[webhook] no email on session (course)");
-                }
-
-        // Zgody: jeśli z jakiegoś powodu nie zapisano ich przy tworzeniu sesji,
-        // dopisujemy wiersz na podstawie metadata (data = moment akceptacji).
-        const acceptedAt =
-          (session.metadata?.consents_accepted_at as string) ||
-          new Date().toISOString();
-        if (userEmail && session.metadata?.consent_terms === "1") {
-          const { error: consentErr } = await supabaseAdmin
-            .from("order_consents")
-            .upsert(
-              {
-                stripe_session_id: session.id,
-                user_email: userEmail,
-                product: "online",
-                terms_accepted: true,
-                terms_version:
-                  (session.metadata?.consent_terms_version as string) || null,
-                terms_accepted_at: acceptedAt,
-                immediate_access_accepted:
-                  session.metadata?.consent_immediate === "1",
-                immediate_access_version:
-                  (session.metadata?.consent_immediate_version as string) || null,
-                immediate_access_at:
-                  session.metadata?.consent_immediate === "1"
-                    ? acceptedAt
-                    : null,
-              },
-              { onConflict: "stripe_session_id", ignoreDuplicates: true }
+          if (fullCourse.payment_status !== "paid") {
+            console.warn(
+              "[webhook] course session payment_status not paid after refresh:",
+              fullCourse.payment_status
             );
-          if (consentErr) {
-            console.error("[webhook] order_consents upsert error:", consentErr);
+          } else {
+            const result = await fulfillCourseOrder(fullCourse);
+            if (result.orderSaved) {
+              console.log(
+                "[webhook] course paid order=",
+                result.orderId,
+                "amount=",
+                result.amount,
+                "alreadyPaid=",
+                result.alreadyPaid,
+                "for",
+                result.email
+              );
+            } else {
+              console.error(
+                "[webhook] course fulfilled but order not saved for",
+                result.email
+              );
+            }
+
+            // Zgody: jeśli z jakiegoś powodu nie zapisano ich przy tworzeniu
+            // sesji, dopisujemy wiersz na podstawie metadata.
+            const userEmail = (
+              fullCourse.metadata?.user_email ||
+              fullCourse.customer_details?.email ||
+              ""
+            )
+              .trim()
+              .toLowerCase();
+            const acceptedAt =
+              (fullCourse.metadata?.consents_accepted_at as string) ||
+              new Date().toISOString();
+            if (userEmail && fullCourse.metadata?.consent_terms === "1") {
+              const { error: consentErr } = await supabaseAdmin
+                .from("order_consents")
+                .upsert(
+                  {
+                    stripe_session_id: fullCourse.id,
+                    user_email: userEmail,
+                    product: "online",
+                    terms_accepted: true,
+                    terms_version:
+                      (fullCourse.metadata
+                        ?.consent_terms_version as string) || null,
+                    terms_accepted_at: acceptedAt,
+                    immediate_access_accepted:
+                      fullCourse.metadata?.consent_immediate === "1",
+                    immediate_access_version:
+                      (fullCourse.metadata
+                        ?.consent_immediate_version as string) || null,
+                    immediate_access_at:
+                      fullCourse.metadata?.consent_immediate === "1"
+                        ? acceptedAt
+                        : null,
+                  },
+                  { onConflict: "stripe_session_id", ignoreDuplicates: true }
+                );
+              if (consentErr) {
+                console.error(
+                  "[webhook] order_consents upsert error:",
+                  consentErr
+                );
+              }
+            }
           }
         }
       }
