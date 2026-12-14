@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
 import { createClient } from "@supabase/supabase-js";
+import { getPricing } from "../../../lib/pricing";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -153,10 +154,13 @@ export async function POST(req: NextRequest) {
         }
       } else {
         // Kurs: oznacz użytkownika jako paid (jak miałeś wcześniej)
-        const userEmail =
+        const userEmail = (
           (session.metadata && (session.metadata["user_email"] as string)) ||
           session.customer_details?.email ||
-          "";
+          ""
+        )
+          .trim()
+          .toLowerCase();
 
                 if (userEmail) {
                   // Kwota faktycznie zapłacona: najpierw z pełnej sesji Stripe,
@@ -187,9 +191,20 @@ export async function POST(req: NextRequest) {
                   const metaList = Number(session.metadata?.price_before_coupon);
                   if (Number.isFinite(metaOriginal) && metaOriginal > 0) {
                     updateFields.price_original = metaOriginal;
+                  } else if (paidAmount !== null) {
+                    try {
+                      const pricing = await getPricing();
+                      if (pricing.courseOriginal > 0) {
+                        updateFields.price_original = pricing.courseOriginal;
+                      }
+                    } catch (e) {
+                      console.warn("[webhook] pricing fallback failed:", e);
+                    }
                   }
                   if (Number.isFinite(metaList) && metaList > 0) {
                     updateFields.price_list = metaList;
+                  } else if (paidAmount !== null) {
+                    updateFields.price_list = paidAmount;
                   }
                   const usedCoupon = (session.metadata?.coupon_code as string) || "";
                   if (usedCoupon) updateFields.coupon_code = usedCoupon;

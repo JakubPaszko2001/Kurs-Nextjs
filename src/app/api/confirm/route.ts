@@ -5,6 +5,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
 import { supabaseAdmin } from "../../lib/supabaseAdmin";
+import { getPricing } from "../../lib/pricing";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -40,8 +41,13 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const email =
-      session.metadata?.user_email || session.customer_details?.email || "";
+    const email = (
+      session.metadata?.user_email ||
+      session.customer_details?.email ||
+      ""
+    )
+      .trim()
+      .toLowerCase();
 
     if (!email) {
       return NextResponse.json(
@@ -50,9 +56,45 @@ export async function GET(req: NextRequest) {
       );
     }
 
+    // Kwoty i kupon – te same dane, które zapisuje webhook. Dzięki temu
+    // historia zakupu jest kompletna nawet gdy webhook nie dotarł.
+    const updateFields: Record<string, unknown> = { status: "paid" };
+
+    const paidAmount =
+      typeof session.amount_total === "number" && session.amount_total > 0
+        ? session.amount_total
+        : null;
+    if (paidAmount !== null) updateFields.price = paidAmount;
+
+    const metaOriginal = Number(session.metadata?.catalog_original);
+    const metaList = Number(session.metadata?.price_before_coupon);
+
+    if (Number.isFinite(metaOriginal) && metaOriginal > 0) {
+      updateFields.price_original = metaOriginal;
+    } else if (paidAmount !== null) {
+      // Starsze sesje bez metadata – fallback na aktualną cenę katalogową.
+      try {
+        const pricing = await getPricing();
+        if (pricing.courseOriginal > 0) {
+          updateFields.price_original = pricing.courseOriginal;
+        }
+      } catch (e) {
+        console.warn("[confirm] pricing fallback failed:", e);
+      }
+    }
+
+    if (Number.isFinite(metaList) && metaList > 0) {
+      updateFields.price_list = metaList;
+    } else if (paidAmount !== null) {
+      updateFields.price_list = paidAmount;
+    }
+
+    const usedCoupon = (session.metadata?.coupon_code as string) || "";
+    if (usedCoupon) updateFields.coupon_code = usedCoupon;
+
     const { error } = await supabaseAdmin
       .from("users")
-      .update({ status: "paid" })
+      .update(updateFields)
       .eq("email", email);
 
     if (error) {
@@ -60,7 +102,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    console.log("[confirm] status=paid set for", email);
+    console.log("[confirm] status=paid price=", paidAmount, "for", email);
 
     // Potwierdzenie zapisanych zgód (data + treść) — do wyświetlenia na /success.
     // Najpierw wiersz zapisany przy tworzeniu sesji, w razie braku — upsert z metadata.

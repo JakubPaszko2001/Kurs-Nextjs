@@ -382,7 +382,17 @@ export default function AdminClient() {
         },
       });
     } else {
-      setEdit({ id: row.id, patch: { status: row.status ?? "" } });
+      const toStr = (v: any) => (v == null ? "" : String(v));
+      setEdit({
+        id: row.id,
+        patch: {
+          status: row.status ?? "",
+          price: toStr(row.price),
+          price_original: toStr(row.price_original),
+          price_list: toStr(row.price_list),
+          coupon_code: row.coupon_code ?? "",
+        },
+      });
     }
   };
 
@@ -391,13 +401,32 @@ export default function AdminClient() {
     setSaving(true);
     setFlash(null);
     try {
+      let patch = edit.patch;
+      if (tab === "users") {
+        // Pola kwot przychodzą z formularza jako tekst (grosze) -> liczby/null.
+        patch = { ...edit.patch };
+        for (const k of ["price", "price_original", "price_list"]) {
+          const raw = patch[k];
+          if (raw === "" || raw == null) {
+            patch[k] = null;
+          } else {
+            const n = Number(raw);
+            patch[k] = Number.isFinite(n) && n >= 0 ? Math.round(n) : raw;
+          }
+        }
+        const couponRaw = patch.coupon_code;
+        patch.coupon_code =
+          typeof couponRaw === "string" && couponRaw.trim()
+            ? couponRaw.trim().toUpperCase()
+            : null;
+      }
       const res = await fetch("/api/admin/update", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           table: tab === "book" ? "book_orders" : "users",
           id: edit.id,
-          patch: edit.patch,
+          patch,
         }),
       });
       const d = await res.json().catch(() => ({}));
@@ -1039,12 +1068,29 @@ export default function AdminClient() {
                     <td className="px-3 py-2 text-slate-400 whitespace-nowrap">{fmtDate(u.created_at)}</td>
                     <td className="px-3 py-2">{u.email}</td>
                     <td className="px-3 py-2 text-slate-300 whitespace-nowrap">
-                      {u.price != null ? (
-                        <div className="flex flex-col leading-tight">
-                          <span className="font-bold text-white">{fmtMoney(u.price, "pln")}</span>
-                          {u.price_original != null && u.price_original > u.price && (
-                            <span className="text-[11px] text-slate-500 line-through">
-                              było {fmtMoney(u.price_original, "pln")}
+                      {u.price != null || u.price_original != null || u.price_list != null || u.coupon_code ? (
+                        <div className="flex flex-col leading-tight gap-0.5">
+                          <span className="font-bold text-white">
+                            <span className="font-normal text-slate-400">Zapłacono: </span>
+                            {fmtMoney(u.price, "pln")}
+                          </span>
+                          {u.price_original != null && (
+                            <span className="text-[11px] text-slate-500">
+                              katalog:{" "}
+                              <span
+                                className={
+                                  u.price != null && u.price_original > u.price
+                                    ? "line-through"
+                                    : ""
+                                }
+                              >
+                                {fmtMoney(u.price_original, "pln")}
+                              </span>
+                            </span>
+                          )}
+                          {u.price_list != null && (
+                            <span className="text-[11px] text-slate-400">
+                              po promocji, przed kuponem: {fmtMoney(u.price_list, "pln")}
                             </span>
                           )}
                           {u.price_list != null && u.price_original != null && u.price_list < u.price_original && (
@@ -1101,7 +1147,13 @@ export default function AdminClient() {
               {Object.entries(edit.patch).map(([k, v]) => (
                 <div key={k}>
                   <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                    {k}
+                    {{
+                      status: "Status",
+                      price: "Zapłacono (gr)",
+                      price_original: "Cena katalogowa (gr)",
+                      price_list: "Cena po promocji, przed kuponem (gr)",
+                      coupon_code: "Kupon",
+                    }[k] ?? k}
                   </label>
                   {k === "status" ? (
                     <select
@@ -1117,6 +1169,17 @@ export default function AdminClient() {
                         </option>
                       ))}
                     </select>
+                  ) : ["price", "price_original", "price_list", "coupon_code"].includes(k) ? (
+                    <input
+                      value={String(v ?? "")}
+                      type={["price", "price_original", "price_list"].includes(k) ? "number" : "text"}
+                      min={["price", "price_original", "price_list"].includes(k) ? 0 : undefined}
+                      step={["price", "price_original", "price_list"].includes(k) ? 1 : undefined}
+                      onChange={(e) =>
+                        setEdit((prev) => prev && { ...prev, patch: { ...prev.patch, [k]: e.target.value } })
+                      }
+                      className="w-full rounded-xl bg-slate-950 border border-slate-800 text-white px-3 py-2"
+                    />
                   ) : (
                     <input
                       value={String(v ?? "")}
@@ -1129,6 +1192,12 @@ export default function AdminClient() {
                 </div>
               ))}
             </div>
+            {tab === "users" && (
+              <p className="mt-3 text-[11px] text-slate-500">
+                Kwoty podawaj w groszach — np. 6900 = 69,00 zł (tak samo jak w
+                bazie i w Stripe).
+              </p>
+            )}
             <div className="mt-6 flex gap-3 justify-end">
               <button
                 onClick={() => setEdit(null)}

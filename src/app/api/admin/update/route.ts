@@ -66,6 +66,30 @@ export async function POST(req: NextRequest) {
         }
         update.status = patch.status;
       }
+      for (const k of ["price", "price_original", "price_list"]) {
+        if (k in patch) {
+          const raw = patch[k];
+          if (raw === null || raw === "") {
+            update[k] = null;
+          } else {
+            const n = Number(raw);
+            if (!Number.isFinite(n) || n < 0) {
+              return NextResponse.json(
+                { error: "Nieprawidłowa kwota (podaj grosze, liczba >= 0)." },
+                { status: 400 }
+              );
+            }
+            update[k] = Math.round(n);
+          }
+        }
+      }
+      if ("coupon_code" in patch) {
+        const raw = patch.coupon_code;
+        if (raw !== null && typeof raw !== "string") {
+          return NextResponse.json({ error: "Nieprawidłowy kupon." }, { status: 400 });
+        }
+        update.coupon_code = raw && raw.trim() ? raw.trim().toUpperCase() : null;
+      }
       if (Object.keys(update).length === 0) {
         return NextResponse.json({ error: "Brak dozwolonych pól." }, { status: 400 });
       }

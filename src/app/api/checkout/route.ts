@@ -71,7 +71,10 @@ export async function POST(req: NextRequest) {
     const cookieEmail = await getEmailFromCookie();
     const body = (await req.json().catch(() => ({}))) as Record<string, any>;
 
-    const email = body.email || cookieEmail;
+    const email =
+      typeof (body.email || cookieEmail) === "string"
+        ? String(body.email || cookieEmail).trim().toLowerCase()
+        : "";
 
     if (!isEmail(email)) {
       return NextResponse.json({ error: "Podaj poprawny adres e-mail." }, { status: 400 });
