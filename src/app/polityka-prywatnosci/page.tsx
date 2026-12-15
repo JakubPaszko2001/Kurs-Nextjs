@@ -138,18 +138,17 @@ export default function PolitykaPrywatnosciPage() {
               3. Możesz samodzielnie zarządzać plikami cookies w ustawieniach swojej przeglądarki.
             </p>
             <p className="mt-2">
-              4. Po wyrażeniu zgody marketingowej w banerze cookies zapisujemy plik
-              <strong> cookie_consent</strong> (Twój wybór) oraz pliki{" "}
-              <strong>attr_first</strong>, <strong>attr_last</strong> i{" "}
-              <strong>attr_origin</strong> (do 30 dni), zawierające parametry wejścia
+              4. Serwis zapisuje pliki <strong>attr_first</strong>,{" "}
+              <strong>attr_last</strong> i <strong>attr_origin</strong> (do 30 dni),
+              zawierające parametry wejścia
               (utm_source, utm_medium, utm_campaign, utm_content, utm_term), identyfikatory
               kliknięć (gclid, gbraid, wbraid, fbclid), adres wejścia i adres strony
               odsyłającej. Dane te służą wyłącznie do ustalenia źródła sprzedaży i są
-              powiązane z zamówieniem w chwili zakupu. Zgodę możesz wycofać, usuwając
-              pliki cookies w przeglądarce.
+              powiązane z zamówieniem w chwili zakupu. Możesz je usunąć w każdej chwili,
+              czyszcząc pliki cookies w przeglądarce.
             </p>
             <p className="mt-2">
-              5. Po wyrażeniu zgody serwis korzysta z narzędzi analitycznych{" "}
+              5. Serwis korzysta z narzędzi analitycznych{" "}
               <strong>Microsoft Clarity</strong> oraz{" "}
               <strong>Google Analytics</strong>, które za pomocą plików cookies i technologii
               podobnych zbierają zanonimizowane dane o sposobie korzystania ze strony (mapy cieplne,

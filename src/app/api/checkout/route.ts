@@ -135,24 +135,23 @@ export async function POST(req: NextRequest) {
     const couponResult = await applyCoupon(PRICE, body.coupon);
     const unitAmount = couponResult.finalPrice;
 
-    // --- Atrybucja źródła (wyłącznie po zgodzie marketingowej) ---
+    // --- Atrybucja źródła (zapisuje się automatycznie) ---
     const cookieStore = await cookies();
     const consentMarketing =
       cookieStore.get(CONSENT_COOKIE)?.value === "accepted";
-    const firstTouch: AttributionSnapshot | null = consentMarketing
-      ? parseSnapshotCookie(cookieStore.get(ATTRIBUTION_FIRST_COOKIE)?.value)
-      : null;
-    const lastTouch: AttributionSnapshot | null = consentMarketing
-      ? parseSnapshotCookie(cookieStore.get(ATTRIBUTION_LAST_COOKIE)?.value)
-      : null;
-    const originTouch: AttributionSnapshot | null = consentMarketing
-      ? parseSnapshotCookie(cookieStore.get(ATTRIBUTION_ORIGIN_COOKIE)?.value)
-      : null;
+    const firstTouch: AttributionSnapshot | null = parseSnapshotCookie(
+      cookieStore.get(ATTRIBUTION_FIRST_COOKIE)?.value
+    );
+    const lastTouch: AttributionSnapshot | null = parseSnapshotCookie(
+      cookieStore.get(ATTRIBUTION_LAST_COOKIE)?.value
+    );
+    const originTouch: AttributionSnapshot | null = parseSnapshotCookie(
+      cookieStore.get(ATTRIBUTION_ORIGIN_COOKIE)?.value
+    );
     const classification = classifyAttribution({
       first: firstTouch,
       last: lastTouch,
       origin: originTouch,
-      consent: consentMarketing,
     });
 
     // Powiązanie z kontem (best-effort). Zamówienie i tak jest zapisane

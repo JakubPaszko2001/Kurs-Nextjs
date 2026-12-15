@@ -4,7 +4,7 @@
 // Zasady:
 //  - Przechowujemy wyłącznie parametry UTM / identyfikatory kliknięć i adres
 //    wejścia (nie zapisujemy treści zapytań ani innych danych osobowych).
-//  - Atrybucja działa tylko po zgodzie marketingowej (cookie `cookie_consent`).
+//  - Atrybucja działa automatycznie (bez bramki zgody) – decyzja biznesowa.
 //  - First touch ustawiamy raz (pierwsze rozpoznane źródło), last touch
 //    aktualizujemy tylko gdy wejście ma oznaczenia. Powrót bez oznaczeń nic
 //    nie kasuje. Wszystkie cookies wygasają po 30 dniach.
@@ -248,13 +248,8 @@ export function classifyAttribution(params: {
   first: AttributionSnapshot | null;
   last: AttributionSnapshot | null;
   origin: AttributionSnapshot | null;
-  consent: boolean;
 }): { key: SourceClass; label: string } {
-  const { first, last, origin, consent } = params;
-
-  if (!consent) {
-    return { key: "unknown", label: SOURCE_LABELS.unknown };
-  }
+  const { first, last, origin } = params;
 
   // Klasyfikujemy na podstawie ostatniego źródła z UTM, a gdy go brak -
   // pierwszego źródła z UTM (np. ostatnie wejście miało tylko fbclid).
@@ -360,13 +355,12 @@ export function snapshotFromLocation(): AttributionSnapshot | null {
 }
 
 /**
- * Zapisuje migawkę w cookies atrybucji (wymaga zgody marketingowej).
+ * Zapisuje migawkę w cookies atrybucji.
  * First touch ustawiany raz, last touch tylko dla wejść z oznaczeniami.
  */
 export function storeAttributionSnapshot(
   snapshot: AttributionSnapshot
 ): void {
-  if (!hasMarketingConsentClient()) return;
   const now = new Date();
 
   // Pierwsze wejście na stronę (nawet bez UTM) - potrzebne do rozróżnienia
@@ -399,12 +393,11 @@ export function storeAttributionSnapshot(
 }
 
 /**
- * Przechwytuje źródło z aktualnego URL (tylko gdy jest zgoda marketingowa).
- * Wywoływane przy każdej zmianie trasy oraz po zaakceptowaniu banera.
+ * Przechwytuje źródło z aktualnego URL.
+ * Wywoływane przy każdej zmianie trasy.
  */
 export function captureAttributionFromLocation(): void {
   if (typeof window === "undefined") return;
-  if (!hasMarketingConsentClient()) return;
   const snapshot = snapshotFromLocation();
   if (snapshot) storeAttributionSnapshot(snapshot);
 }
